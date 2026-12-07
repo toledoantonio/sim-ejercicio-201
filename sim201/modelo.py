@@ -1,0 +1,153 @@
+"""Modelo semanal del ejercicio 201. El dinero se acumula en centavos."""
+from dataclasses import dataclass
+from enum import IntEnum
+from fractions import Fraction
+from itertools import accumulate
+
+MAX_SEMANAS = 100_000
+MAX_FILAS_VISIBLES = 1_000
+MODULO_RND = 2_147_483_647
+MULTIPLICADOR_RND = 16_807
+ESCALA_PROB = 10**10
+
+ESTADOS = ("Excelente", "Buena", "Regular", "Mala")
+POLITICAS = {
+    "A": "Reemplazar al alcanzar el número de observaciones en Regular o Mala.",
+    "B": "Reemplazar al completar el intervalo de uso.",
+    "C": "Reemplazar si ya alcanzó Regular o Mala y completó la edad mínima.",
+    "D": "Reemplazar al observar Mala.",
+}
+
+
+class Estado(IntEnum):
+    EXCELENTE = 0
+    BUENA = 1
+    REGULAR = 2
+    MALA = 3
+
+
+@dataclass(frozen=True, slots=True)
+class Parametros:
+    semanas: int
+    primera_fila: int
+    filas_visibles: int
+    semilla: int
+    inicial: Estado
+    ingresos: tuple[int, ...]
+    costo: int
+    matriz: tuple[tuple[int, ...], ...]
+    observaciones_a: int
+    semanas_b: int
+    semanas_c: int
+
+
+@dataclass(frozen=True, slots=True)
+class Fila:
+    semana: int
+    observado: Estado | None
+    edad_inicial: int
+    observaciones_decision: int
+    reemplaza: bool
+    en_operacion: Estado | None
+    entero_rnd: int | None
+    estado_siguiente: Estado
+    edad_cierre: int
+    observaciones_cierre: int
+    ingreso: int
+    costo: int
+    ingresos_acumulados: int
+    costos_acumulados: int
+    reemplazos: int
+
+    @property
+    def neto(self) -> int:
+        return self.ingreso - self.costo
+
+    @property
+    def neto_acumulado(self) -> int:
+        return self.ingresos_acumulados - self.costos_acumulados
+
+    @property
+    def promedio(self) -> Fraction:
+        return Fraction(self.neto_acumulado, self.semana) if self.semana else Fraction(0)
+
+
+@dataclass(frozen=True, slots=True)
+class Resultado:
+    politica: str
+    ventana: tuple[Fila, ...]
+    final: Fila
+
+
+def corresponde_reemplazar(
+    politica: str, estado: Estado, edad: int, observaciones: int, p: Parametros
+) -> bool:
+    if politica == "A":
+        return observaciones >= p.observaciones_a
+    if politica == "B":
+        return edad >= p.semanas_b
+    if politica == "C":
+        return edad >= p.semanas_c and observaciones > 0
+    if politica == "D":
+        return estado == Estado.MALA
+    raise ValueError(f"Política inválida: {politica}")
+
+
+def sortear_estado(entero: int, limites: tuple[int, ...]) -> Estado:
+    """Compara X/m con límites acumulados usando enteros y frontera superior excluida."""
+    for indice, limite in enumerate(limites):
+        if entero * ESCALA_PROB < limite * MODULO_RND:
+            return Estado(indice)
+    raise ValueError("El sorteo quedó fuera de los intervalos de la matriz.")
+
+
+def simular_politica(politica: str, p: Parametros) -> Resultado:
+    """Conserva la fila anterior y la actual, más la ventana destinada al informe."""
+    limites = tuple(tuple(accumulate(fila)) for fila in p.matriz)
+    entero = p.semilla
+    anterior = Fila(0, None, 0, 0, False, None, None, p.inicial, 0, 0, 0, 0, 0, 0, 0)
+    ventana = [anterior] if p.primera_fila == 0 else []
+    fin_ventana = min(p.semanas, p.primera_fila + p.filas_visibles - 1)
+
+    for semana in range(1, p.semanas + 1):
+        observado = anterior.estado_siguiente
+        edad = anterior.edad_cierre
+        observaciones = anterior.observaciones_cierre + int(observado >= Estado.REGULAR)
+        reemplaza = corresponde_reemplazar(politica, observado, edad, observaciones, p)
+        en_operacion = Estado.EXCELENTE if reemplaza else observado
+        ingreso = p.ingresos[en_operacion]
+        costo = p.costo if reemplaza else 0
+
+        entero = MULTIPLICADOR_RND * entero % MODULO_RND
+        estado_siguiente = sortear_estado(entero, limites[en_operacion])
+        actual = Fila(
+            semana=semana,
+            observado=observado,
+            edad_inicial=edad,
+            observaciones_decision=observaciones,
+            reemplaza=reemplaza,
+            en_operacion=en_operacion,
+            entero_rnd=entero,
+            estado_siguiente=estado_siguiente,
+            edad_cierre=1 if reemplaza else edad + 1,
+            observaciones_cierre=0 if reemplaza else observaciones,
+            ingreso=ingreso,
+            costo=costo,
+            ingresos_acumulados=anterior.ingresos_acumulados + ingreso,
+            costos_acumulados=anterior.costos_acumulados + costo,
+            reemplazos=anterior.reemplazos + int(reemplaza),
+        )
+        if p.primera_fila <= semana <= fin_ventana:
+            ventana.append(actual)
+        anterior = actual
+
+    return Resultado(politica, tuple(ventana), anterior)
+
+
+def simular(p: Parametros) -> tuple[Resultado, ...]:
+    return tuple(simular_politica(politica, p) for politica in POLITICAS)
+
+
+def mejores_politicas(resultados: tuple[Resultado, ...]) -> tuple[str, ...]:
+    mayor = max(resultado.final.promedio for resultado in resultados)
+    return tuple(r.politica for r in resultados if r.final.promedio == mayor)

@@ -1,19 +1,58 @@
 """Interfaz del simulador. Ejecutar con python -m sim201."""
 import tkinter as tk
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, CancelledError
+from threading import Event
+from time import perf_counter
+from tkinter.font import Font
 from decimal import Decimal
 from tkinter import messagebox, ttk
 
 from .entradas import CAMPOS, INGRESOS, MATRIZ, leer_parametros
 from .modelo import ESTADOS, MAX_FILAS_VISIBLES, MAX_SEMANAS, MODULO_RND, POLITICAS, Fila, mejores_politicas, simular
 
-COLUMNAS = (
-    ("Semana", 75), ("Condición observada", 135), ("Edad inicial", 84), ("Obs. R/M", 80),
-    ("Decisión", 98), ("Condición operativa", 131), ("RND", 119), ("Condición siguiente", 130),
-    ("Edad final", 75), ("Obs. R/M final", 92), ("N.º máquina", 90), ("Ingreso", 115),
-    ("Costo", 115), ("Neto", 115), ("Ingresos acum.", 145), ("Costos acum.", 145),
-    ("Reemplazos acum.", 125), ("Neto acum.", 145), ("Neto por semana", 126),
+GRUPOS = (
+    ("Tiempo", (("Semana", 75),)),
+    ("Estado inicial", (("Condición observada", 135), ("Edad inicial", 84), ("Obs. R/M", 80))),
+    ("Política de reemplazo", (("Decisión", 98), ("Condición operativa", 131), ("N.º máquina", 90))),
+    ("Transición de estado", (("RND condición siguiente", 170), ("Condición siguiente", 135))),
+    ("Estado final", (("Edad final", 85), ("Obs. R/M final", 100))),
+    ("Resultado semanal", (("Ingreso", 115), ("Costo de reemplazo", 140), ("Neto", 115))),
+    ("Acumuladores y contador", (("Ingresos", 145), ("Costos", 145), ("Reemplazos", 105), ("Neto", 145))),
+    ("Estadísticas", (("Neto promedio semanal", 165),)),
 )
+COLUMNAS = tuple(col for _, grupo in GRUPOS for col in grupo)
+
+
+def encabezado(frame, tabla, barra):
+    fuente = Font(family="TkDefaultFont", size=9, weight="bold")
+    alto = fuente.metrics("linespace") + 10
+    lienzo = tk.Canvas(frame, height=alto, width=1, highlightthickness=0, bg="#eef3f7")
+    lienzo.grid(row=0, column=0, sticky="ew", padx=2)
+    x = indice = 0
+    for i, (grupo, columnas) in enumerate(GRUPOS):
+        inicio = x
+        for nombre, ancho in columnas:
+            ancho = max(ancho, fuente.measure(nombre) + 20, fuente.measure(grupo) + 16 if len(columnas)==1 else 0)
+            tabla.column(str(indice), width=ancho)
+            indice += 1
+            x += ancho
+        color = "#20445e" if i % 2 == 0 else "#32657b"
+        lienzo.create_rectangle(inicio, 0, x, alto, fill=color, outline="")
+        lienzo.create_text((inicio+x)/2, alto/2, text=grupo, fill="white", font=fuente)
+    lienzo.configure(scrollregion=(0, 0, x, alto))
+    lienzo.fuente = fuente
+
+    def sincronizar(primero, ultimo):
+        barra.set(primero, ultimo)
+        lienzo.xview_moveto(primero)
+
+    def bloquear_separador(evento):
+        if tabla.identify_region(evento.x, evento.y) == "separator":
+            return "break"
+
+    tabla.bind("<ButtonPress-1>", bloquear_separador)
+    tabla.bind("<Double-Button-1>", bloquear_separador)
+    tabla.configure(xscrollcommand=sincronizar)
 
 
 def dinero(centavos):
@@ -27,8 +66,8 @@ def valores_fila(fila: Fila):
     decision = "Inicio" if fila.semana == 0 else ("Reemplazar" if fila.reemplaza else "Continuar")
     return (
         fila.semana, estado(fila.observado), fila.edad_inicial, fila.observaciones_decision,
-        decision, estado(fila.en_operacion), rnd, estado(fila.estado_siguiente),
-        fila.edad_cierre, fila.observaciones_cierre, fila.reemplazos + 1,
+        decision, estado(fila.en_operacion), fila.reemplazos + 1, rnd, estado(fila.estado_siguiente),
+        fila.edad_cierre, fila.observaciones_cierre,
         dinero(fila.ingreso), dinero(fila.costo), dinero(fila.neto), dinero(fila.ingresos_acumulados),
         dinero(fila.costos_acumulados), fila.reemplazos, dinero(fila.neto_acumulado),
         dinero(fila.promedio) if fila.semana else "—",
@@ -41,15 +80,16 @@ def crear_tabla(frame, columnas, alto, desplazable=False):
     for id_col, (titulo, ancho) in zip(ids, columnas):
         tabla.heading(id_col, text=titulo)
         tabla.column(id_col, width=ancho, minwidth=60, anchor="center", stretch=not desplazable)
-    tabla.grid(row=0, column=0, sticky="nsew")
+    tabla.grid(row=int(desplazable), column=0, sticky="nsew")
     frame.columnconfigure(0, weight=1)
-    frame.rowconfigure(0, weight=1)
+    frame.rowconfigure(int(desplazable), weight=1)
     if desplazable:
         vertical = ttk.Scrollbar(frame, orient="vertical", command=tabla.yview)
-        vertical.grid(row=0, column=1, sticky="ns")
+        vertical.grid(row=1, column=1, sticky="ns")
         horizontal = ttk.Scrollbar(frame, orient="horizontal", command=tabla.xview)
-        horizontal.grid(row=1, column=0, sticky="ew")
-        tabla.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+        horizontal.grid(row=2, column=0, sticky="ew")
+        tabla.configure(yscrollcommand=vertical.set)
+        encabezado(frame, tabla, horizontal)
     return tabla
 
 
@@ -116,6 +156,11 @@ class Aplicacion:
         acciones.pack(fill="x", pady=8)
         self.boton = ttk.Button(acciones, text="Simular", command=self.iniciar)
         self.boton.pack(side="left")
+        self.cancelado = Event()
+        self.cancelar = ttk.Button(acciones, text="Cancelar", command=self.cancelado.set, state="disabled")
+        self.cancelar.pack(side="left", padx=5)
+        self.barra = ttk.Progressbar(acciones, length=140)
+        self.barra.pack(side="left")
         self.estado_corrida = tk.StringVar(
             value=f"Hasta {MAX_SEMANAS:,} semanas y {MAX_FILAS_VISIBLES:,} filas visibles por política."
             .replace(",", ".")
@@ -169,21 +214,49 @@ class Aplicacion:
             return
         self.boton.state(["disabled"])
         self.estado_corrida.set("Simulando las cuatro políticas…")
-        futuro = self.executor.submit(simular, parametros)
+        self.cancelado.clear()
+        self.cancelar.state(["!disabled"])
+        self.inicio = perf_counter()
+        self.total = parametros.semanas * len(POLITICAS)
+        self.avance = ("A", 0)
+        self.barra["value"] = 0
+
+        def informar(politica, semana):
+            if self.cancelado.is_set():
+                raise CancelledError()
+            hechas = tuple(POLITICAS).index(politica) * parametros.semanas + semana
+            self.avance = (politica, hechas)
+
+        futuro = self.executor.submit(simular, parametros, informar)
         self.root.after(40, self.comprobar, futuro, parametros.semilla)
 
     def comprobar(self, futuro, semilla):
+        segundos = perf_counter() - self.inicio
         if not futuro.done():
+            politica, hechas = self.avance
+            porcentaje = 100 * hechas / self.total
+            self.barra["value"] = porcentaje
+            cantidad = f"{hechas:,} / {self.total:,}".replace(",", ".")
+            self.estado_corrida.set(f"Política {politica} · {int(porcentaje)} % · {cantidad} semanas · {segundos:.1f} s")
             self.root.after(40, self.comprobar, futuro, semilla)
             return
         self.boton.state(["!disabled"])
+        self.cancelar.state(["disabled"])
         try:
             resultados = futuro.result()
+            if self.cancelado.is_set():
+                raise CancelledError()
+        except CancelledError:
+            self.barra["value"] = 0
+            previo = " Se conserva la corrida anterior." if self.resultados else ""
+            self.estado_corrida.set(f"Cancelada a los {segundos:.2f} s.{previo}")
+            return
         except Exception as error:
             self.estado_corrida.set("La corrida se interrumpió.")
             messagebox.showerror("Error de simulación", str(error), parent=self.root)
             return
 
+        self.barra["value"] = 100
         self.resultados = resultados
         mejores = mejores_politicas(resultados)
         self.resumen.delete(*self.resumen.get_children())
@@ -196,7 +269,7 @@ class Aplicacion:
         texto = "Mayor promedio" if len(mejores) == 1 else "Empate en el mayor promedio"
         self.ganadoras.set(f"{texto} · {', '.join(mejores)}")
         semanas = f"{resultados[0].final.semana:,}".replace(",", ".")
-        self.estado_corrida.set(f"{semanas} semanas por política · Semilla {semilla}")
+        self.estado_corrida.set(f"{semanas} semanas por política · Semilla {semilla} · {segundos:.2f} s")
         self.politica.set(mejores[0])
         self.resumen.selection_set(mejores[0])
         self.mostrar_vector()
@@ -229,6 +302,7 @@ class Aplicacion:
         self.vector.xview_moveto(0)
 
     def cerrar(self):
+        self.cancelado.set()
         self.executor.shutdown(wait=False, cancel_futures=True)
         self.root.destroy()
 

@@ -4,7 +4,7 @@ from enum import IntEnum
 from fractions import Fraction
 from itertools import accumulate
 
-MAX_SEMANAS = 100_000
+MAX_SEMANAS = 1_000_000
 MAX_FILAS_VISIBLES = 1_000
 MODULO_RND = 2_147_483_647
 MULTIPLICADOR_RND = 16_807
@@ -101,7 +101,7 @@ def sortear_estado(entero: int, limites: tuple[int, ...]) -> Estado:
     raise ValueError("El sorteo quedó fuera de los intervalos de la matriz.")
 
 
-def simular_politica(politica: str, p: Parametros) -> Resultado:
+def simular_politica(politica: str, p: Parametros, avance=None) -> Resultado:
     """Conserva la fila anterior y la actual, más la ventana destinada al informe."""
     limites = tuple(tuple(accumulate(fila)) for fila in p.matriz)
     entero = p.semilla
@@ -140,12 +140,14 @@ def simular_politica(politica: str, p: Parametros) -> Resultado:
         if p.primera_fila <= semana <= fin_ventana:
             ventana.append(actual)
         anterior = actual
+        if avance and (semana % 2000 == 0 or semana == p.semanas):
+            avance(politica, semana)
 
     return Resultado(politica, tuple(ventana), anterior)
 
 
-def simular(p: Parametros) -> tuple[Resultado, ...]:
-    return tuple(simular_politica(politica, p) for politica in POLITICAS)
+def simular(p: Parametros, avance=None) -> tuple[Resultado, ...]:
+    return tuple(simular_politica(politica, p, avance) for politica in POLITICAS)
 
 
 def mejores_politicas(resultados: tuple[Resultado, ...]) -> tuple[str, ...]:

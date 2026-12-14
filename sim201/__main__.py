@@ -133,6 +133,10 @@ class Aplicacion:
         ttk.Label(entradas, text="Estado inicial").grid(row=4, column=0, sticky="w")
         ttk.Combobox(entradas, textvariable=self.estado, values=ESTADOS, width=12,
                      state="readonly").grid(row=4, column=1, sticky="w", pady=3)
+        self.estado_d = tk.StringVar(value="Mala")
+        ttk.Label(entradas, text="D · Estado de reemplazo").grid(row=4, column=2, sticky="w")
+        ttk.Combobox(entradas, textvariable=self.estado_d, values=ESTADOS, width=11,
+                     state="readonly").grid(row=4, column=3, sticky="w", pady=3)
 
         matriz = ttk.LabelFrame(superior, text="Transiciones e ingresos", padding=8)
         matriz.grid(row=0, column=1, sticky="nsew")
@@ -282,6 +286,7 @@ class Aplicacion:
                 [variable.get() for variable in self.ingresos],
                 [[variable.get() for variable in fila] for fila in self.matriz],
                 self.generador(),
+                estado_d=self.estado_d.get(),
             )
         except ValueError as error:
             messagebox.showerror("Revisá los parámetros", str(error), parent=self.root)
@@ -369,8 +374,9 @@ class Aplicacion:
         politica = self.politica.get()
         resultado = next(r for r in self.resultados if r.politica == politica)
         ventana, final = resultado.ventana, resultado.final
+        descripcion = POLITICAS[politica].format(estado_d=ESTADOS[resultado.estado_d])
         self.detalle.set(
-            f"{POLITICAS[politica]}  Filas {ventana[0].semana} a {ventana[-1].semana}. Final {final.semana}."
+            f"{descripcion}  Filas {ventana[0].semana} a {ventana[-1].semana}. Final {final.semana}."
         )
         self.vector.delete(*self.vector.get_children())
         filas = ventana if ventana[-1].semana == final.semana else (*ventana, final)

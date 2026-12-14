@@ -85,12 +85,15 @@ def leer_parametros(
     campos: Mapping[str, str], inicial: str, ingresos: Sequence[str],
     probabilidades: Sequence[Sequence[str]],
     generador: Generador = Generador(),
+    estado_d: str = "Mala",
 ) -> Parametros:
     nombres = {clave: nombre for clave, nombre, _ in CAMPOS}
     semanas = entero(campos["semanas"], nombres["semanas"], 1, MAX_SEMANAS)
     fila_inicio = entero(campos["primera_fila"], nombres["primera_fila"], 0, semanas)
     filas_visibles = entero(campos["filas_visibles"], nombres["filas_visibles"], 1, MAX_FILAS_VISIBLES)
     semilla = elegir_semilla(campos["semilla"], generador)
+    if estado_d not in ESTADOS:
+        raise ValueError("Elegí un estado de reemplazo válido para D.")
     if inicial not in ESTADOS:
         raise ValueError("Elegí uno de los cuatro estados iniciales.")
     if len(ingresos) != len(ESTADOS):
@@ -118,4 +121,5 @@ def leer_parametros(
         entero(campos["semanas_b"], nombres["semanas_b"], 1, MAX_SEMANAS),
         entero(campos["semanas_c"], nombres["semanas_c"], 1, MAX_SEMANAS),
         generador,
+        Estado(ESTADOS.index(estado_d)),
     )

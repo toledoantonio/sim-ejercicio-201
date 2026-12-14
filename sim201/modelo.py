@@ -17,7 +17,7 @@ POLITICAS = {
     "A": "Reemplazar al alcanzar el número de observaciones en Regular o Mala.",
     "B": "Reemplazar al completar el intervalo de uso.",
     "C": "Reemplazar si ya alcanzó Regular o Mala y completó la edad mínima.",
-    "D": "Reemplazar al observar Mala.",
+    "D": "Reemplazar al observar {estado_d}.",
 }
 
 
@@ -61,6 +61,7 @@ class Parametros:
     semanas_b: int
     semanas_c: int
     generador: Generador = Generador()
+    estado_d: Estado = Estado.MALA
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +102,7 @@ class Resultado:
     final: Fila
     generador: Generador
     semilla: int
+    estado_d: Estado
 
 
 def corresponde_reemplazar(
@@ -113,7 +115,7 @@ def corresponde_reemplazar(
     if politica == "C":
         return edad >= p.semanas_c and observaciones > 0
     if politica == "D":
-        return estado == Estado.MALA
+        return estado == p.estado_d
     raise ValueError(f"Política inválida: {politica}")
 
 
@@ -168,7 +170,7 @@ def simular_politica(politica: str, p: Parametros, avance=None) -> Resultado:
         if avance and (semana % 2000 == 0 or semana == p.semanas):
             avance(politica, semana)
 
-    return Resultado(politica, tuple(ventana), anterior, p.generador, p.semilla)
+    return Resultado(politica, tuple(ventana), anterior, p.generador, p.semilla, p.estado_d)
 
 
 def simular(p: Parametros, avance=None) -> tuple[Resultado, ...]:

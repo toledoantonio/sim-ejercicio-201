@@ -17,14 +17,14 @@ def parametros(*, inicial="Excelente", ingresos=INGRESOS, matriz=MATRIZ, **edici
 class ValidacionTest(unittest.TestCase):
     def test_entradas_invalidas(self):
         for campo, entradas in {
-            "semanas": ("", "0", "-1", "100001", "1.2", "abc", "9" * 10_000),
+            "semanas": ("", "0", "-1", "1000001", "1.2", "abc", "9" * 10_000),
             "primera_fila": ("", "-1", "5001", "2.5"),
             "filas_visibles": ("-1", "0", "1001", "NaN"),
             "semilla": ("0", "-1", str(MODULO_RND), "1,3"),
             "costo": ("-0,1", "Infinity", "1e308", "2.000,50", "3.456", "1000000000000"),
             "observaciones_a": ("", "0"),
             "semanas_b": ("0", "x"),
-            "semanas_c": ("0", "100001"),
+            "semanas_c": ("0", "1000001"),
         }.items():
             for entrada in entradas:
                 with self.subTest(campo=campo, entrada=entrada[:30]), self.assertRaises(ValueError):
@@ -151,6 +151,26 @@ class VolumenTest(unittest.TestCase):
             self.assertEqual(len(r.ventana), 1000)
             self.assertEqual(r.ventana[-1].semana, 1000)
             self.assertEqual(r.final.semana, 1001)
+
+
+
+class ControlCorridaTest(unittest.TestCase):
+    def test_progreso_sin_cambiar_resultados(self):
+        p = parametros(semanas="2001")
+        pasos = []
+        self.assertEqual(simular(p), simular(p, lambda pol, n: pasos.append((pol, n))))
+        self.assertEqual(pasos, [(pol, n) for pol in "ABCD" for n in (2000, 2001)])
+
+    def test_limite_millon(self):
+        self.assertEqual(parametros(semanas="1000000").semanas, 1_000_000)
+
+    def test_cancelacion(self):
+        from concurrent.futures import CancelledError
+        def detener(pol, semana):
+            self.assertEqual((pol, semana), ("A", 2000))
+            raise CancelledError()
+        with self.assertRaises(CancelledError):
+            simular(parametros(), detener)
 
 
 if __name__ == "__main__":

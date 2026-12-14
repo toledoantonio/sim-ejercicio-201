@@ -112,8 +112,8 @@ class Aplicacion:
 
         cuerpo = ttk.Frame(root, padding=(16, 12))
         cuerpo.pack(fill="both", expand=True)
-        ttk.Label(cuerpo, text="Reemplazo de máquina", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(cuerpo, text="Ejercicio 201 · Monte Carlo semanal").pack(anchor="w", pady=(0, 8))
+        ttk.Label(cuerpo, text="Reemplazo de Máquina", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(cuerpo, text="Ejercicio 201").pack(anchor="w", pady=(0, 8))
 
         superior = ttk.Frame(cuerpo)
         superior.pack(fill="x")

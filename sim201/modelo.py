@@ -1,13 +1,15 @@
 """Modelo semanal del ejercicio 201. El dinero se acumula en centavos."""
 from dataclasses import dataclass
+import random
 from enum import IntEnum
 from fractions import Fraction
 from itertools import accumulate
 
 MAX_SEMANAS = 1_000_000
 MAX_FILAS_VISIBLES = 1_000
-MODULO_RND = 2_147_483_647
-MULTIPLICADOR_RND = 16_807
+PYTHON = "Python · random.Random"
+MULT = "Congruencial multiplicativo"
+MIXTO = "Congruencial lineal mixto"
 ESCALA_PROB = 10**10
 
 ESTADOS = ("Excelente", "Buena", "Regular", "Mala")
@@ -28,10 +30,21 @@ class Estado(IntEnum):
 
 @dataclass(frozen=True, slots=True)
 class Generador:
-    nombre: str = "Park-Miller"
-    a: int = MULTIPLICADOR_RND
-    m: int = MODULO_RND
-    periodo: int = MODULO_RND - 1
+    nombre: str = PYTHON
+    a: int = 0
+    m: int = 0
+    periodo: int | None = None
+    c: int = 0
+
+    def secuencia(self, semilla):
+        if self.nombre == PYTHON:
+            rng = random.Random(semilla)
+            while True:
+                yield rng.random()
+        x = semilla
+        while True:
+            x = (self.a * x + self.c) % self.m
+            yield x / self.m
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +71,7 @@ class Fila:
     observaciones_decision: int
     reemplaza: bool
     en_operacion: Estado | None
-    entero_rnd: int | None
+    rnd: float | None
     estado_siguiente: Estado
     edad_cierre: int
     observaciones_cierre: int
@@ -104,19 +117,19 @@ def corresponde_reemplazar(
     raise ValueError(f"Política inválida: {politica}")
 
 
-def sortear_estado(entero: int, limites: tuple[int, ...], modulo: int = MODULO_RND) -> Estado:
-    """Compara X/m con límites acumulados usando enteros y frontera superior excluida."""
+def sortear_estado(rnd: float, limites: tuple[float, ...]) -> Estado:
+    """El extremo superior de cada intervalo queda excluido."""
     for indice, limite in enumerate(limites):
-        if entero * ESCALA_PROB < limite * modulo:
+        if rnd < limite:
             return Estado(indice)
-    raise ValueError("El sorteo quedó fuera de los intervalos de la matriz.")
+    raise ValueError("RND fuera de los intervalos.")
 
 
 def simular_politica(politica: str, p: Parametros, avance=None) -> Resultado:
     """Conserva la fila anterior y la actual, más la ventana destinada al informe."""
-    limites = tuple(tuple(accumulate(fila)) for fila in p.matriz)
-    a, m = p.generador.a, p.generador.m
-    entero = p.semilla
+    limites = tuple(tuple(x / ESCALA_PROB for x in accumulate(fila)) for fila in p.matriz)
+    # Cada política reinicia la misma secuencia semanal.
+    secuencia = p.generador.secuencia(p.semilla)
     anterior = Fila(0, None, 0, 0, False, None, None, p.inicial, 0, 0, 0, 0, 0, 0, 0)
     ventana = [anterior] if p.primera_fila == 0 else []
     fin_ventana = min(p.semanas, p.primera_fila + p.filas_visibles - 1)
@@ -130,8 +143,8 @@ def simular_politica(politica: str, p: Parametros, avance=None) -> Resultado:
         ingreso = p.ingresos[en_operacion]
         costo = p.costo if reemplaza else 0
 
-        entero = a * entero % m
-        estado_siguiente = sortear_estado(entero, limites[en_operacion], m)
+        rnd = next(secuencia)
+        estado_siguiente = sortear_estado(rnd, limites[en_operacion])
         actual = Fila(
             semana=semana,
             observado=observado,
@@ -139,7 +152,7 @@ def simular_politica(politica: str, p: Parametros, avance=None) -> Resultado:
             observaciones_decision=observaciones,
             reemplaza=reemplaza,
             en_operacion=en_operacion,
-            entero_rnd=entero,
+            rnd=rnd,
             estado_siguiente=estado_siguiente,
             edad_cierre=1 if reemplaza else edad + 1,
             observaciones_cierre=0 if reemplaza else observaciones,

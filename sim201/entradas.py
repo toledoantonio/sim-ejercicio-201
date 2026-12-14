@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from decimal import Decimal
 
 from .modelo import (
-    ESCALA_PROB, ESTADOS, MAX_FILAS_VISIBLES, MAX_SEMANAS, Generador, Estado, Parametros,
+    ESCALA_PROB, ESTADOS, MAX_FILAS_VISIBLES, MAX_SEMANAS, Generador, Estado, Parametros, PYTHON, MULT, MIXTO,
 )
 
 CAMPOS = (
@@ -47,31 +47,37 @@ def decimal_escalado(texto: str, nombre: str, decimales: int, maximo: int) -> in
     )
 
 
-METODOS = ("Park-Miller", "Potencia de 2")
+METODOS = (PYTHON, MULT, MIXTO)
 FORMAS = ("5 + 8k", "3 + 8k")
 
 
-def configurar(metodo, forma, k, g):
-    if metodo == METODOS[0]:
+def configurar(metodo, forma, k, g, c="1"):
+    if metodo == PYTHON:
         return Generador()
-    if metodo != METODOS[1] or forma not in FORMAS:
+    modulo = 2 ** entero(g, "g", 3, 31)
+    if metodo == MIXTO:
+        factor = entero(k, "k", 0, (modulo - 2) // 4)
+        incremento = entero(c, "c", 1, modulo - 1)
+        if incremento % 2 == 0:
+            raise ValueError("c debe ser impar para que sea coprimo con el módulo.")
+        return Generador(MIXTO, 1 + 4 * factor, modulo, modulo, incremento)
+    if metodo != MULT or forma not in FORMAS:
         raise ValueError("Elegí un método y una forma de a válidos.")
-    exponente = entero(g, "g", 3, 31)
-    modulo = 2**exponente
     base = 5 if forma == FORMAS[0] else 3
     factor = entero(k, "k", 0, (modulo - 1 - base) // 8)
-    return Generador(metodo, base + 8 * factor, modulo, modulo // 4)
+    return Generador(MULT, base + 8 * factor, modulo, modulo // 4)
 
 
 def elegir_semilla(texto, generador):
-    impar = generador.nombre == METODOS[1]
+    impar = generador.nombre == MULT
+    limite = 2**31 if generador.nombre == PYTHON else generador.m
     if not texto.strip():
         if impar:
-            return 2 * secrets.randbelow(generador.m // 2) + 1
-        return 1 + secrets.randbelow(generador.m - 1)
-    valor = entero(texto, "Semilla", 1, generador.m - 1)
+            return 2 * secrets.randbelow(limite // 2) + 1
+        return secrets.randbelow(limite)
+    valor = entero(texto, "Semilla", int(impar), limite - 1)
     if impar and valor % 2 == 0:
-        raise ValueError("Con módulo potencia de 2, la semilla debe ser impar.")
+        raise ValueError("El multiplicativo requiere una semilla impar.")
     return valor
 
 

@@ -8,7 +8,7 @@ from decimal import Decimal
 from tkinter import messagebox, ttk
 
 from .entradas import METODOS, FORMAS, configurar, CAMPOS, INGRESOS, MATRIZ, leer_parametros
-from .modelo import ESTADOS, MAX_FILAS_VISIBLES, MAX_SEMANAS, MODULO_RND, POLITICAS, Fila, mejores_politicas, simular
+from .modelo import ESTADOS, MAX_FILAS_VISIBLES, MAX_SEMANAS, PYTHON, MULT, MIXTO, POLITICAS, Fila, mejores_politicas, simular
 
 GRUPOS = (
     ("Tiempo", (("Semana", 75),)),
@@ -60,9 +60,9 @@ def dinero(centavos):
     return "$ " + f"{valor:,.2f}".translate(str.maketrans(",.", ".,"))
 
 
-def valores_fila(fila: Fila, modulo=MODULO_RND):
+def valores_fila(fila: Fila):
     estado = lambda valor: ESTADOS[valor] if valor is not None else "—"
-    rnd = "—" if fila.entero_rnd is None else f"{fila.entero_rnd / modulo:.12f}"
+    rnd = "—" if fila.rnd is None else f"{fila.rnd:.12f}"
     decision = "Inicio" if fila.semana == 0 else ("Reemplazar" if fila.reemplaza else "Continuar")
     return (
         fila.semana, estado(fila.observado), fila.edad_inicial, fila.observaciones_decision,
@@ -152,13 +152,16 @@ class Aplicacion:
             row=5, column=0, columnspan=6, sticky="w", padx=5
         )
 
-        panel = ttk.LabelFrame(cuerpo, text="Generador congruencial multiplicativo", padding=5)
+        panel = ttk.LabelFrame(cuerpo, text="Generación de números pseudoaleatorios", padding=5)
         panel.pack(fill="x", pady=(5, 0))
-        self.opciones = [tk.StringVar(value=v) for v in (METODOS[0], FORMAS[0], "8192", "31")]
+        self.opciones = [tk.StringVar(value=v) for v in (METODOS[0], FORMAS[0], "8192", "31", "1")]
         self.editores = []
+        self.etiquetas = []
+        self.forma_mult = FORMAS[0]
         for i, (nombre, variable, ancho) in enumerate(zip(
-                ("Método", "Forma de a", "k", "g"), self.opciones, (15, 9, 10, 4))):
-            ttk.Label(panel, text=nombre).grid(row=0, column=2*i, padx=4)
+                ("Método", "Forma de a", "k", "g", "c"), self.opciones, (29, 9, 10, 4, 10))):
+            self.etiquetas.append(ttk.Label(panel, text=nombre))
+            self.etiquetas[-1].grid(row=0, column=2*i, padx=4)
             if i < 2:
                 widget = ttk.Combobox(panel, values=(METODOS, FORMAS)[i], state="readonly",
                                       textvariable=variable, width=ancho)
@@ -167,10 +170,10 @@ class Aplicacion:
             widget.grid(row=0, column=2*i+1, padx=(0, 8))
             self.editores.append(widget)
             variable.trace_add("write", self.actualizar_generador)
-        ttk.Label(panel, text="Semilla vacía = automática para toda la corrida").grid(row=0, column=8)
+        ttk.Label(panel, text="Semilla vacía = automática").grid(row=0, column=10)
         self.info = tk.StringVar()
         ttk.Label(panel, textvariable=self.info, foreground="#20445e").grid(
-            row=1, column=0, columnspan=9, sticky="w", padx=4, pady=(4, 0))
+            row=1, column=0, columnspan=11, sticky="w", padx=4, pady=(4, 0))
         self.actualizar_generador()
 
         acciones = ttk.Frame(cuerpo)
@@ -226,17 +229,31 @@ class Aplicacion:
         return configurar(*(variable.get() for variable in self.opciones))
 
     def actualizar_generador(self, *_):
-        fijo = self.opciones[0].get() == METODOS[0]
-        for widget in self.editores[1:]:
-            widget.state(["disabled" if fijo else "!disabled"])
+        metodo = self.opciones[0].get()
+        for i in range(1, 5):
+            visible = metodo != PYTHON and (i != 4 or metodo == MIXTO)
+            for widget in (self.etiquetas[i], self.editores[i]):
+                widget.grid() if visible else widget.grid_remove()
+        if metodo == PYTHON:
+            self.info.set("random.Random(semilla).random()   |   0 <= RND < 1   |   Semilla de 0 a 2147483647")
+            return
+        mixto = metodo == MIXTO
+        if mixto and self.opciones[1].get() != "1 + 4k":
+            self.forma_mult = self.opciones[1].get()
+            self.editores[1].configure(values=("1 + 4k",), state="disabled")
+            self.opciones[1].set("1 + 4k")
+        elif not mixto and self.opciones[1].get() not in FORMAS:
+            self.editores[1].configure(values=FORMAS, state="readonly")
+            self.opciones[1].set(self.forma_mult)
         try:
             gen = self.generador()
         except ValueError as error:
             self.info.set(str(error))
             return
-        regla = "X0 entre 1 y m−1" if fijo else "X0 impar, 0 < X0 < m"
-        self.info.set(f"X[n+1] = (a * X[n]) mod m     RND = X[n+1] / m     |     a = {gen.a}     "
-                      f"m = {gen.m}     Período = {gen.periodo}     |     {regla}")
+        regla = "c impar, 0 <= X0 < m" if mixto else "X0 impar, 0 < X0 < m"
+        suma = " + c" if mixto else ""
+        self.info.set(f"X[n+1] = (a * X[n]{suma}) mod m    RND = X[n+1] / m    "
+                      f"a = {gen.a}    m = 2^g = {gen.m}    Período = {gen.periodo}    {regla}")
 
     def iniciar(self):
         try:
@@ -251,7 +268,7 @@ class Aplicacion:
             messagebox.showerror("Revisá los parámetros", str(error), parent=self.root)
             return
         periodo = parametros.generador.periodo
-        if parametros.semanas > periodo and not messagebox.askyesno(
+        if periodo is not None and parametros.semanas > periodo and not messagebox.askyesno(
                 "Repetición de la secuencia",
                 f"El período es de {periodo} semanas. La secuencia se repetirá. ¿Continuar?",
                 parent=self.root):
@@ -312,8 +329,9 @@ class Aplicacion:
             ), tags=("mejor",) if resultado.politica in mejores else ())
         texto = "Mayor promedio" if len(mejores) == 1 else "Empate en el mayor promedio"
         gen = resultados[0].generador
+        detalles = "" if gen.nombre == PYTHON else f"   a = {gen.a}   m = {gen.m}   c = {gen.c}"
         self.ganadoras.set(f"{texto} · {', '.join(mejores)}     |     {gen.nombre}     "
-                           f"Semilla {semilla}     a = {gen.a}     m = {gen.m}")
+                           f"Semilla {semilla}{detalles}")
         semanas = f"{resultados[0].final.semana:,}".replace(",", ".")
         self.estado_corrida.set(f"{semanas} semanas por política · Semilla {semilla} · {segundos:.2f} s")
         self.politica.set(mejores[0])
@@ -343,7 +361,7 @@ class Aplicacion:
                 etiqueta = "reemplazo"
             if fila.semana == final.semana:
                 etiqueta = "final"
-            self.vector.insert("", "end", values=valores_fila(fila, resultado.generador.m), tags=(etiqueta,) if etiqueta else ())
+            self.vector.insert("", "end", values=valores_fila(fila), tags=(etiqueta,) if etiqueta else ())
         self.vector.yview_moveto(0)
         self.vector.xview_moveto(0)
 

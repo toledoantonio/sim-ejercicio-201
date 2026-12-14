@@ -24,7 +24,14 @@ En Linux o macOS, usá `python3` en lugar de `py`. En distribuciones que empaque
 
 Cada política reinicia el generador con la misma semilla. Se usa un RND por semana, incluso en transiciones deterministas. El destino es el primer límite acumulado estrictamente mayor que el RND en la fila del estado operativo. Los importes se acumulan en centavos.
 
-En A se cuentan observaciones de Regular o Mala de la misma máquina. C exige tanto la edad mínima como haber observado Regular o Mala. B reemplaza al completar el intervalo de uso. D reemplaza al observar exactamente el estado elegido en el desplegable. Por defecto es Mala. Si elegís Regular, observar Mala no activa D. Volvé a simular para aplicar el cambio. La corrida parte de una máquina ya disponible, con edad cero y sin imputar una compra inicial.
+| Política | Parámetros iniciales | Cuándo reemplaza |
+|---|---|---|
+| A | 2 semanas, Regular o Mala | Al contar la segunda semana en cualquiera de los estados marcados para la misma máquina. Pueden ser semanas separadas. Marcá al menos un estado. |
+| B | 6 semanas | Al completar el intervalo de uso, independientemente del estado. |
+| C | 4 semanas, Regular | Al cumplir la edad mínima y haber observado el estado elegido o uno peor, aunque después mejore. |
+| D | Mala | Al observar exactamente el estado seleccionado. Si elegís Regular, Mala no activa D. |
+
+Usá «Ocultar parámetros» para ampliar el vector. Volvé a simular para aplicar el cambio. La corrida parte de una máquina ya disponible, con edad cero y sin imputar una compra inicial.
 
 El motor usa dos filas de trabajo por política y conserva para el informe únicamente la ventana y el cierre. El cálculo corre en un hilo de trabajo y la ventana permanece disponible mientras se simula.
 
@@ -41,7 +48,7 @@ La validación está en `sim201/entradas.py`, el motor en `sim201/modelo.py` y l
 
 ## Vector y ejecución
 
-La cabecera superior agrupa las 19 columnas. R/M significa Regular o Mala. El contador inicial incluye la observación de esa semana. Al reemplazar, la nueva máquina opera en Excelente y cierra con edad 1 y cero observaciones. El par RND condición siguiente y Condición siguiente registra la transición semanal. El promedio es el neto acumulado dividido por las semanas transcurridas.
+La cabecera superior agrupa las 19 columnas. Las observaciones cuentan los estados marcados en A y el umbral o peor en C. En B y D cuentan Regular o Mala solo como información. El contador inicial incluye la observación de esa semana. Al reemplazar, la nueva máquina opera en Excelente y cierra con edad 1 y cero observaciones. El par RND condición siguiente y Condición siguiente registra la transición semanal. El promedio es el neto acumulado dividido por las semanas transcurridas.
 
 El progreso suma las semanas de las cuatro políticas. Cancelar descarta la corrida parcial y mantiene los resultados completos anteriores. La ventana muestra como máximo 1.000 filas por política más la fila final si queda fuera del intervalo. Para verificar el límite, probar 1.000.000 semanas desde 999001 con 1000 filas. La última debe aparecer una sola vez.
 

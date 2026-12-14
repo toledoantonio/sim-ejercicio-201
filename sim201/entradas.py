@@ -1,17 +1,18 @@
 """Conversión y validación de los campos del formulario."""
 import re
+import secrets
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
 
 from .modelo import (
-    ESCALA_PROB, ESTADOS, MAX_FILAS_VISIBLES, MAX_SEMANAS, MODULO_RND, Estado, Parametros,
+    ESCALA_PROB, ESTADOS, MAX_FILAS_VISIBLES, MAX_SEMANAS, Generador, Estado, Parametros,
 )
 
 CAMPOS = (
     ("semanas", "Semanas a simular", "100000"),
     ("primera_fila", "Primera fila visible", "1"),
     ("filas_visibles", "Cantidad de filas visibles", "201"),
-    ("semilla", "Semilla", "201"),
+    ("semilla", "Semilla (opcional)", "201"),
     ("costo", "Costo de reemplazo ($)", "2400"),
     ("observaciones_a", "A · Observaciones R/M", "2"),
     ("semanas_b", "B · Intervalo (semanas)", "6"),
@@ -46,15 +47,44 @@ def decimal_escalado(texto: str, nombre: str, decimales: int, maximo: int) -> in
     )
 
 
+METODOS = ("Park-Miller", "Potencia de 2")
+FORMAS = ("5 + 8k", "3 + 8k")
+
+
+def configurar(metodo, forma, k, g):
+    if metodo == METODOS[0]:
+        return Generador()
+    if metodo != METODOS[1] or forma not in FORMAS:
+        raise ValueError("Elegí un método y una forma de a válidos.")
+    exponente = entero(g, "g", 3, 31)
+    modulo = 2**exponente
+    base = 5 if forma == FORMAS[0] else 3
+    factor = entero(k, "k", 0, (modulo - 1 - base) // 8)
+    return Generador(metodo, base + 8 * factor, modulo, modulo // 4)
+
+
+def elegir_semilla(texto, generador):
+    impar = generador.nombre == METODOS[1]
+    if not texto.strip():
+        if impar:
+            return 2 * secrets.randbelow(generador.m // 2) + 1
+        return 1 + secrets.randbelow(generador.m - 1)
+    valor = entero(texto, "Semilla", 1, generador.m - 1)
+    if impar and valor % 2 == 0:
+        raise ValueError("Con módulo potencia de 2, la semilla debe ser impar.")
+    return valor
+
+
 def leer_parametros(
     campos: Mapping[str, str], inicial: str, ingresos: Sequence[str],
     probabilidades: Sequence[Sequence[str]],
+    generador: Generador = Generador(),
 ) -> Parametros:
     nombres = {clave: nombre for clave, nombre, _ in CAMPOS}
     semanas = entero(campos["semanas"], nombres["semanas"], 1, MAX_SEMANAS)
     fila_inicio = entero(campos["primera_fila"], nombres["primera_fila"], 0, semanas)
     filas_visibles = entero(campos["filas_visibles"], nombres["filas_visibles"], 1, MAX_FILAS_VISIBLES)
-    semilla = entero(campos["semilla"], nombres["semilla"], 1, MODULO_RND - 1)
+    semilla = elegir_semilla(campos["semilla"], generador)
     if inicial not in ESTADOS:
         raise ValueError("Elegí uno de los cuatro estados iniciales.")
     if len(ingresos) != len(ESTADOS):
@@ -81,4 +111,5 @@ def leer_parametros(
         entero(campos["observaciones_a"], nombres["observaciones_a"], 1, MAX_SEMANAS),
         entero(campos["semanas_b"], nombres["semanas_b"], 1, MAX_SEMANAS),
         entero(campos["semanas_c"], nombres["semanas_c"], 1, MAX_SEMANAS),
+        generador,
     )

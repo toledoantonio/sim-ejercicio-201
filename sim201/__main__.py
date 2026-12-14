@@ -7,7 +7,7 @@ from tkinter.font import Font
 from decimal import Decimal
 from tkinter import messagebox, ttk
 
-from .entradas import CAMPOS, INGRESOS, MATRIZ, leer_parametros
+from .entradas import METODOS, FORMAS, configurar, CAMPOS, INGRESOS, MATRIZ, leer_parametros
 from .modelo import ESTADOS, MAX_FILAS_VISIBLES, MAX_SEMANAS, MODULO_RND, POLITICAS, Fila, mejores_politicas, simular
 
 GRUPOS = (
@@ -60,9 +60,9 @@ def dinero(centavos):
     return "$ " + f"{valor:,.2f}".translate(str.maketrans(",.", ".,"))
 
 
-def valores_fila(fila: Fila):
+def valores_fila(fila: Fila, modulo=MODULO_RND):
     estado = lambda valor: ESTADOS[valor] if valor is not None else "—"
-    rnd = "—" if fila.entero_rnd is None else f"{fila.entero_rnd / MODULO_RND:.12f}"
+    rnd = "—" if fila.entero_rnd is None else f"{fila.entero_rnd / modulo:.12f}"
     decision = "Inicio" if fila.semana == 0 else ("Reemplazar" if fila.reemplaza else "Continuar")
     return (
         fila.semana, estado(fila.observado), fila.edad_inicial, fila.observaciones_decision,
@@ -99,8 +99,8 @@ class Aplicacion:
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.resultados = ()
         root.title("SIM 201 · Reemplazo de máquina")
-        root.geometry("1200x770")
-        root.minsize(900, 670)
+        root.geometry("1240x835")
+        root.minsize(960, 720)
         root.protocol("WM_DELETE_WINDOW", self.cerrar)
 
         estilo = ttk.Style(root)
@@ -152,6 +152,27 @@ class Aplicacion:
             row=5, column=0, columnspan=6, sticky="w", padx=5
         )
 
+        panel = ttk.LabelFrame(cuerpo, text="Generador congruencial multiplicativo", padding=5)
+        panel.pack(fill="x", pady=(5, 0))
+        self.opciones = [tk.StringVar(value=v) for v in (METODOS[0], FORMAS[0], "8192", "31")]
+        self.editores = []
+        for i, (nombre, variable, ancho) in enumerate(zip(
+                ("Método", "Forma de a", "k", "g"), self.opciones, (15, 9, 10, 4))):
+            ttk.Label(panel, text=nombre).grid(row=0, column=2*i, padx=4)
+            if i < 2:
+                widget = ttk.Combobox(panel, values=(METODOS, FORMAS)[i], state="readonly",
+                                      textvariable=variable, width=ancho)
+            else:
+                widget = ttk.Entry(panel, textvariable=variable, width=ancho)
+            widget.grid(row=0, column=2*i+1, padx=(0, 8))
+            self.editores.append(widget)
+            variable.trace_add("write", self.actualizar_generador)
+        ttk.Label(panel, text="Semilla vacía = automática para toda la corrida").grid(row=0, column=8)
+        self.info = tk.StringVar()
+        ttk.Label(panel, textvariable=self.info, foreground="#20445e").grid(
+            row=1, column=0, columnspan=9, sticky="w", padx=4, pady=(4, 0))
+        self.actualizar_generador()
+
         acciones = ttk.Frame(cuerpo)
         acciones.pack(fill="x", pady=8)
         self.boton = ttk.Button(acciones, text="Simular", command=self.iniciar)
@@ -201,6 +222,22 @@ class Aplicacion:
             anchor="w", pady=(5, 0)
         )
 
+    def generador(self):
+        return configurar(*(variable.get() for variable in self.opciones))
+
+    def actualizar_generador(self, *_):
+        fijo = self.opciones[0].get() == METODOS[0]
+        for widget in self.editores[1:]:
+            widget.state(["disabled" if fijo else "!disabled"])
+        try:
+            gen = self.generador()
+        except ValueError as error:
+            self.info.set(str(error))
+            return
+        regla = "X0 entre 1 y m−1" if fijo else "X0 impar, 0 < X0 < m"
+        self.info.set(f"X[n+1] = (a * X[n]) mod m     RND = X[n+1] / m     |     a = {gen.a}     "
+                      f"m = {gen.m}     Período = {gen.periodo}     |     {regla}")
+
     def iniciar(self):
         try:
             parametros = leer_parametros(
@@ -208,9 +245,16 @@ class Aplicacion:
                 self.estado.get(),
                 [variable.get() for variable in self.ingresos],
                 [[variable.get() for variable in fila] for fila in self.matriz],
+                self.generador(),
             )
         except ValueError as error:
             messagebox.showerror("Revisá los parámetros", str(error), parent=self.root)
+            return
+        periodo = parametros.generador.periodo
+        if parametros.semanas > periodo and not messagebox.askyesno(
+                "Repetición de la secuencia",
+                f"El período es de {periodo} semanas. La secuencia se repetirá. ¿Continuar?",
+                parent=self.root):
             return
         self.boton.state(["disabled"])
         self.estado_corrida.set("Simulando las cuatro políticas…")
@@ -267,7 +311,9 @@ class Aplicacion:
                 dinero(fila.costos_acumulados), dinero(fila.neto_acumulado), dinero(fila.promedio),
             ), tags=("mejor",) if resultado.politica in mejores else ())
         texto = "Mayor promedio" if len(mejores) == 1 else "Empate en el mayor promedio"
-        self.ganadoras.set(f"{texto} · {', '.join(mejores)}")
+        gen = resultados[0].generador
+        self.ganadoras.set(f"{texto} · {', '.join(mejores)}     |     {gen.nombre}     "
+                           f"Semilla {semilla}     a = {gen.a}     m = {gen.m}")
         semanas = f"{resultados[0].final.semana:,}".replace(",", ".")
         self.estado_corrida.set(f"{semanas} semanas por política · Semilla {semilla} · {segundos:.2f} s")
         self.politica.set(mejores[0])
@@ -297,7 +343,7 @@ class Aplicacion:
                 etiqueta = "reemplazo"
             if fila.semana == final.semana:
                 etiqueta = "final"
-            self.vector.insert("", "end", values=valores_fila(fila), tags=(etiqueta,) if etiqueta else ())
+            self.vector.insert("", "end", values=valores_fila(fila, resultado.generador.m), tags=(etiqueta,) if etiqueta else ())
         self.vector.yview_moveto(0)
         self.vector.xview_moveto(0)
 

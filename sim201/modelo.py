@@ -27,6 +27,14 @@ class Estado(IntEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class Generador:
+    nombre: str = "Park-Miller"
+    a: int = MULTIPLICADOR_RND
+    m: int = MODULO_RND
+    periodo: int = MODULO_RND - 1
+
+
+@dataclass(frozen=True, slots=True)
 class Parametros:
     semanas: int
     primera_fila: int
@@ -39,6 +47,7 @@ class Parametros:
     observaciones_a: int
     semanas_b: int
     semanas_c: int
+    generador: Generador = Generador()
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +86,8 @@ class Resultado:
     politica: str
     ventana: tuple[Fila, ...]
     final: Fila
+    generador: Generador
+    semilla: int
 
 
 def corresponde_reemplazar(
@@ -93,10 +104,10 @@ def corresponde_reemplazar(
     raise ValueError(f"Política inválida: {politica}")
 
 
-def sortear_estado(entero: int, limites: tuple[int, ...]) -> Estado:
+def sortear_estado(entero: int, limites: tuple[int, ...], modulo: int = MODULO_RND) -> Estado:
     """Compara X/m con límites acumulados usando enteros y frontera superior excluida."""
     for indice, limite in enumerate(limites):
-        if entero * ESCALA_PROB < limite * MODULO_RND:
+        if entero * ESCALA_PROB < limite * modulo:
             return Estado(indice)
     raise ValueError("El sorteo quedó fuera de los intervalos de la matriz.")
 
@@ -104,6 +115,7 @@ def sortear_estado(entero: int, limites: tuple[int, ...]) -> Estado:
 def simular_politica(politica: str, p: Parametros, avance=None) -> Resultado:
     """Conserva la fila anterior y la actual, más la ventana destinada al informe."""
     limites = tuple(tuple(accumulate(fila)) for fila in p.matriz)
+    a, m = p.generador.a, p.generador.m
     entero = p.semilla
     anterior = Fila(0, None, 0, 0, False, None, None, p.inicial, 0, 0, 0, 0, 0, 0, 0)
     ventana = [anterior] if p.primera_fila == 0 else []
@@ -118,8 +130,8 @@ def simular_politica(politica: str, p: Parametros, avance=None) -> Resultado:
         ingreso = p.ingresos[en_operacion]
         costo = p.costo if reemplaza else 0
 
-        entero = MULTIPLICADOR_RND * entero % MODULO_RND
-        estado_siguiente = sortear_estado(entero, limites[en_operacion])
+        entero = a * entero % m
+        estado_siguiente = sortear_estado(entero, limites[en_operacion], m)
         actual = Fila(
             semana=semana,
             observado=observado,
@@ -143,7 +155,7 @@ def simular_politica(politica: str, p: Parametros, avance=None) -> Resultado:
         if avance and (semana % 2000 == 0 or semana == p.semanas):
             avance(politica, semana)
 
-    return Resultado(politica, tuple(ventana), anterior)
+    return Resultado(politica, tuple(ventana), anterior, p.generador, p.semilla)
 
 
 def simular(p: Parametros, avance=None) -> tuple[Resultado, ...]:

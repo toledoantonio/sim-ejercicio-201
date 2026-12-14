@@ -22,7 +22,7 @@ En Linux o macOS, usá `python3` en lugar de `py`. En distribuciones que empaque
 
 ## Modelo y defensa
 
-En el modo Park-Miller, cada política reinicia el generador congruencial multiplicativo con la misma semilla. Con `X₀ = semilla`, el entero siguiente es `Xₙ = (16807 × Xₙ₋₁) mod 2147483647` y `RNDₙ = Xₙ / 2147483647`. Se utiliza un RND por semana, incluso en estados con transición determinista. El destino se elige por probabilidad acumulada sobre la fila del estado que efectivamente trabajó. Los cortes se comparan con enteros y los importes se acumulan en centavos.
+Cada política reinicia el generador con la misma semilla. Se usa un RND por semana, incluso en transiciones deterministas. El destino es el primer límite acumulado estrictamente mayor que el RND en la fila del estado operativo. Los importes se acumulan en centavos.
 
 En A se cuentan observaciones de Regular o Mala de la misma máquina. C exige tanto la edad mínima como haber observado Regular o Mala. B reemplaza al completar el intervalo de uso. D reemplaza al observar Mala. La corrida parte de una máquina ya disponible, con edad cero y sin imputar una compra inicial.
 
@@ -30,11 +30,11 @@ El motor usa dos filas de trabajo por política y conserva para el informe únic
 
 | Punto de control | Resultado con datos originales |
 | --- | --- |
-| Primer RND, semilla 201 | 3378207 / 2147483647 |
+| Primer RND, semilla 201 | 0,06710225875940379 |
 | Primera reposición de B | Semana 7 |
-| Primera reposición de C | Semana 11 |
-| Primera reposición de A | Semana 12, neto semanal −$1.400 |
-| Promedios del Excel, 5.000 semanas y semilla 201 | A $508,07 · B $403,348 · C $509,702 · D $502,42 |
+| Primera reposición de C | Semana 9 |
+| Primera reposición de A | Semana 10, neto semanal −$1.400 |
+| Promedios de Python, 5.000 semanas y semilla 201 | A $502,35 · B $399,846 · C $503,558 · D $496,53 |
 | Prueba de volumen | 100.000 semanas por política, filas 9.000 a 9.050 y fila final |
 
 La validación está en `sim201/entradas.py`, el motor en `sim201/modelo.py` y la interfaz en `sim201/__main__.py`.
@@ -47,8 +47,12 @@ El progreso suma las semanas de las cuatro políticas. Cancelar descarta la corr
 
 ## Generador configurable
 
-Con Park-Miller y semilla 201 se reproduce el Excel original. En ambos modos, dejar la semilla vacía genera una sola semilla válida por corrida, compartida por las cuatro políticas. El resumen conserva la semilla, a y m. Para repetir, copiá la semilla en el formulario y usá los mismos parámetros.
+Dejá la semilla vacía para sortear una sola semilla por ejecución. Para repetir, copiá el valor del resumen y conservá el método y sus parámetros. Los tres modos generan valores en [0, 1).
 
-En Potencia de 2, elegí a = 3 + 8k o 5 + 8k, g entero entre 3 y 31 y k entero no negativo con a menor que m = 2^g. Se exige semilla impar entre 1 y m−1. El período es m/4. Con g = 31, k = 8192 y 5 + 8k se obtiene a = 65541. Para probar el aviso de período corto, usá g = 6, k = 1, semilla 1 y 17 semanas.
+- Python es el predeterminado. Cada política crea random.Random(semilla) y llama a random() una vez por semana. La interfaz admite semillas entre 0 y 2147483647.
+- Congruencial multiplicativo. Elegí a = 3 + 8k o 5 + 8k. Se exige semilla impar entre 1 y m−1. El período es m/4.
+- Congruencial lineal mixto. Se calcula a = 1 + 4k. Elegí c impar entre 1 y m−1 y semilla entre 0 y m−1. El período es m.
 
-Ambos modos calculan X[n+1] = (a × X[n]) mod m y dividen por m para mantener RND < 1. El Excel anterior solo reproduce Park-Miller. El generador se configura en entradas.py y se aplica en modelo.py.
+Los congruenciales usan m = 2^g con 3 ≤ g ≤ 31, k entero no negativo y a < m. El siguiente entero es (a × X + c) mod m con c = 0 en el multiplicativo. Se divide por m para excluir 1. Si las semanas superan el período se pide confirmación.
+
+La planilla anterior usa Park-Miller. Compará el orden de las columnas, las reglas y las fórmulas. La secuencia, los resultados y las semanas de reemplazo pueden diferir. En el PDF anterior cambiaron las referencias de líneas. Buscá configurar y elegir_semilla en entradas.py, Generador.secuencia y simular_politica en modelo.py y actualizar_generador en __main__.py.

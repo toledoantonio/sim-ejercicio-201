@@ -12,10 +12,10 @@ from .modelo import ESTADOS, MAX_FILAS_VISIBLES, MAX_SEMANAS, PYTHON, MULT, MIXT
 
 GRUPOS = (
     ("Tiempo", (("Semana", 75),)),
-    ("Estado inicial", (("Condición observada", 135), ("Edad inicial", 84), ("Observaciones", 115))),
+    ("Estado inicial", (("Condición observada", 135), ("Edad inicial", 84), ("Contador de observaciones", 200))),
     ("Política de reemplazo", (("Decisión", 98), ("Condición operativa", 131), ("N.º máquina", 90))),
     ("Transición de estado", (("RND condición siguiente", 170), ("Condición siguiente", 135))),
-    ("Estado final", (("Edad final", 85), ("Observaciones finales", 160))),
+    ("Estado final", (("Edad final", 85), ("Contador de observaciones final", 235))),
     ("Resultado semanal", (("Ingreso", 115), ("Costo de reemplazo", 140), ("Neto", 115))),
     ("Acumuladores y contador", (("Ingresos", 145), ("Costos", 145), ("Reemplazos", 105), ("Neto", 145))),
     ("Estadísticas", (("Neto promedio semanal", 165),)),
@@ -60,14 +60,15 @@ def dinero(centavos):
     return "$ " + f"{valor:,.2f}".translate(str.maketrans(",.", ".,"))
 
 
-def valores_fila(fila: Fila):
+def valores_fila(fila: Fila, politica: str):
+    mostrar_contador = politica in ("A", "C")
     estado = lambda valor: ESTADOS[valor] if valor is not None else "—"
     rnd = "—" if fila.rnd is None else f"{fila.rnd:.12f}"
     decision = "Inicio" if fila.semana == 0 else ("Reemplazar" if fila.reemplaza else "Continuar")
     return (
-        fila.semana, estado(fila.observado), fila.edad_inicial, fila.observaciones_decision,
+        fila.semana, estado(fila.observado), fila.edad_inicial, fila.observaciones_decision if mostrar_contador else "—",
         decision, estado(fila.en_operacion), fila.reemplazos + 1, rnd, estado(fila.estado_siguiente),
-        fila.edad_cierre, fila.observaciones_cierre,
+        fila.edad_cierre, fila.observaciones_cierre if mostrar_contador else "—",
         dinero(fila.ingreso), dinero(fila.costo), dinero(fila.neto), dinero(fila.ingresos_acumulados),
         dinero(fila.costos_acumulados), fila.reemplazos, dinero(fila.neto_acumulado),
         dinero(fila.promedio) if fila.semana else "—",
@@ -431,7 +432,7 @@ class Aplicacion:
                 etiqueta = "reemplazo"
             if fila.semana == final.semana:
                 etiqueta = "final"
-            self.vector.insert("", "end", values=valores_fila(fila), tags=(etiqueta,) if etiqueta else ())
+            self.vector.insert("", "end", values=valores_fila(fila, politica), tags=(etiqueta,) if etiqueta else ())
         self.vector.yview_moveto(0)
         self.vector.xview_moveto(0)
 

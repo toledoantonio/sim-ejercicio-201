@@ -14,7 +14,7 @@ CAMPOS = (
     ("filas_visibles", "Cantidad de filas visibles", "201"),
     ("semilla", "Semilla (opcional)", "201"),
     ("costo", "Costo de reemplazo ($)", "2400"),
-    ("observaciones_a", "A · Observaciones R/M", "2"),
+    ("observaciones_a", "A · Semanas observadas", "2"),
     ("semanas_b", "B · Intervalo (semanas)", "6"),
     ("semanas_c", "C · Edad mínima (semanas)", "4"),
 )
@@ -86,12 +86,18 @@ def leer_parametros(
     probabilidades: Sequence[Sequence[str]],
     generador: Generador = Generador(),
     estado_d: str = "Mala",
+    estados_a: Sequence[str] = ("Regular", "Mala"),
+    estado_c: str = "Regular",
 ) -> Parametros:
     nombres = {clave: nombre for clave, nombre, _ in CAMPOS}
     semanas = entero(campos["semanas"], nombres["semanas"], 1, MAX_SEMANAS)
     fila_inicio = entero(campos["primera_fila"], nombres["primera_fila"], 0, semanas)
     filas_visibles = entero(campos["filas_visibles"], nombres["filas_visibles"], 1, MAX_FILAS_VISIBLES)
     semilla = elegir_semilla(campos["semilla"], generador)
+    if not estados_a or any(e not in ESTADOS for e in estados_a):
+        raise ValueError("Elegí al menos un estado válido para A.")
+    if estado_c not in ESTADOS:
+        raise ValueError("Elegí un estado válido para C.")
     if estado_d not in ESTADOS:
         raise ValueError("Elegí un estado de reemplazo válido para D.")
     if inicial not in ESTADOS:
@@ -122,4 +128,6 @@ def leer_parametros(
         entero(campos["semanas_c"], nombres["semanas_c"], 1, MAX_SEMANAS),
         generador,
         Estado(ESTADOS.index(estado_d)),
+        frozenset(Estado(ESTADOS.index(e)) for e in estados_a),
+        Estado(ESTADOS.index(estado_c)),
     )

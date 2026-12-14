@@ -12,10 +12,10 @@ from .modelo import ESTADOS, MAX_FILAS_VISIBLES, MAX_SEMANAS, PYTHON, MULT, MIXT
 
 GRUPOS = (
     ("Tiempo", (("Semana", 75),)),
-    ("Estado inicial", (("Condición observada", 135), ("Edad inicial", 84), ("Obs. R/M", 80))),
+    ("Estado inicial", (("Condición observada", 135), ("Edad inicial", 84), ("Observaciones", 115))),
     ("Política de reemplazo", (("Decisión", 98), ("Condición operativa", 131), ("N.º máquina", 90))),
     ("Transición de estado", (("RND condición siguiente", 170), ("Condición siguiente", 135))),
-    ("Estado final", (("Edad final", 85), ("Obs. R/M final", 100))),
+    ("Estado final", (("Edad final", 85), ("Observaciones finales", 160))),
     ("Resultado semanal", (("Ingreso", 115), ("Costo de reemplazo", 140), ("Neto", 115))),
     ("Acumuladores y contador", (("Ingresos", 145), ("Costos", 145), ("Reemplazos", 105), ("Neto", 145))),
     ("Estadísticas", (("Neto promedio semanal", 165),)),
@@ -115,13 +115,15 @@ class Aplicacion:
         ttk.Label(cuerpo, text="Reemplazo de Máquina", style="Title.TLabel").pack(anchor="w")
         ttk.Label(cuerpo, text="Ejercicio 201").pack(anchor="w", pady=(0, 8))
 
-        superior = ttk.Frame(cuerpo)
+        configuracion = ttk.Frame(cuerpo)
+        configuracion.pack(fill="x")
+        superior = ttk.Frame(configuracion)
         superior.pack(fill="x")
         superior.columnconfigure(1, weight=1)
         entradas = ttk.LabelFrame(superior, text="Parámetros de la corrida", padding=8)
         entradas.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
         self.campos = {}
-        for i, (clave, etiqueta, defecto) in enumerate(CAMPOS):
+        for i, (clave, etiqueta, defecto) in enumerate(CAMPOS[:5]):
             fila, columna = divmod(i, 2)
             variable = tk.StringVar(value=defecto)
             ttk.Label(entradas, text=etiqueta).grid(row=fila, column=columna * 2, sticky="w", padx=(0, 5))
@@ -130,14 +132,9 @@ class Aplicacion:
             )
             self.campos[clave] = variable
         self.estado = tk.StringVar(value=ESTADOS[0])
-        ttk.Label(entradas, text="Estado inicial").grid(row=4, column=0, sticky="w")
+        ttk.Label(entradas, text="Estado inicial").grid(row=2, column=2, sticky="w")
         ttk.Combobox(entradas, textvariable=self.estado, values=ESTADOS, width=12,
-                     state="readonly").grid(row=4, column=1, sticky="w", pady=3)
-        self.estado_d = tk.StringVar(value="Mala")
-        ttk.Label(entradas, text="D · Estado de reemplazo").grid(row=4, column=2, sticky="w")
-        ttk.Combobox(entradas, textvariable=self.estado_d, values=ESTADOS, width=11,
-                     state="readonly").grid(row=4, column=3, sticky="w", pady=3)
-
+                     state="readonly").grid(row=2, column=3, sticky="w", pady=3)
         matriz = ttk.LabelFrame(superior, text="Transiciones e ingresos", padding=8)
         matriz.grid(row=0, column=1, sticky="nsew")
         ttk.Label(matriz, text="Desde / hacia").grid(row=0, column=0, padx=5)
@@ -199,8 +196,19 @@ class Aplicacion:
 
         superior.bind("<Configure>", ubicar_generador)
 
+        self.crear_politicas(configuracion)
         acciones = ttk.Frame(cuerpo)
         acciones.pack(fill="x", pady=8)
+        def alternar():
+            if configuracion.winfo_manager():
+                configuracion.pack_forget()
+                plegar.configure(text="Mostrar parámetros")
+            else:
+                configuracion.pack(fill="x", before=acciones)
+                plegar.configure(text="Ocultar parámetros")
+
+        plegar = ttk.Button(acciones, text="Ocultar parámetros", command=alternar)
+        plegar.pack(side="right")
         self.boton = ttk.Button(acciones, text="Simular", command=self.iniciar)
         self.boton.pack(side="left")
         self.cancelado = Event()
@@ -248,6 +256,41 @@ class Aplicacion:
             anchor="w", pady=(5, 0)
         )
 
+    def crear_politicas(self, cuerpo):
+        tabla = ttk.LabelFrame(cuerpo, text="Políticas de reemplazo", padding=(8, 3))
+        tabla.pack(fill="x", pady=(4, 0))
+        for col, titulo in ((0, "Política"), (1, "Parámetro numérico"), (4, "Condición de estado")):
+            ttk.Label(tabla, text=titulo, font="TkHeadingFont").grid(
+                row=0, column=col, columnspan=3 if col == 1 else 1, sticky="w", padx=(0, 24))
+        ttk.Separator(tabla).grid(row=1, column=0, columnspan=5, sticky="ew", pady=2)
+        for fila, politica in enumerate(POLITICAS, 2):
+            ttk.Label(tabla, text=politica).grid(row=fila, column=0, sticky="w")
+        etiquetas = ("Observaciones", "Intervalo", "Edad mínima")
+        for fila, ((clave, _, defecto), nombre) in enumerate(zip(CAMPOS[5:], etiquetas), 2):
+            self.campos[clave] = tk.StringVar(value=defecto)
+            ttk.Label(tabla, text=nombre).grid(row=fila, column=1, sticky="w")
+            ttk.Entry(tabla, textvariable=self.campos[clave], width=9).grid(
+                row=fila, column=2, padx=8, pady=1)
+            ttk.Label(tabla, text="semanas").grid(row=fila, column=3, padx=(0, 30))
+        ttk.Label(tabla, text="—").grid(row=5, column=1, sticky="w")
+        opciones = ttk.Frame(tabla)
+        opciones.grid(row=2, column=4, sticky="w")
+        self.estados_a = {}
+        for nombre in ESTADOS:
+            activo = tk.BooleanVar(value=nombre in ("Regular", "Mala"))
+            self.estados_a[nombre] = activo
+            ttk.Checkbutton(opciones, text=nombre, variable=activo).pack(side="left", padx=(0, 12))
+        ttk.Label(tabla, text="Independientemente del estado").grid(row=3, column=4, sticky="w")
+        self.estado_c = tk.StringVar(value="Regular")
+        self.estado_d = tk.StringVar(value="Mala")
+        for fila, variable, texto in ((4, self.estado_c, "Umbral alcanzado o superado"),
+                                      (5, self.estado_d, "Estado exacto")):
+            grupo = ttk.Frame(tabla)
+            grupo.grid(row=fila, column=4, sticky="w", pady=1)
+            ttk.Combobox(grupo, textvariable=variable, values=ESTADOS, width=12,
+                         state="readonly").pack(side="left")
+            ttk.Label(grupo, text=texto).pack(side="left", padx=10)
+
     def generador(self):
         return configurar(*(variable.get() for variable in self.opciones))
 
@@ -287,6 +330,8 @@ class Aplicacion:
                 [[variable.get() for variable in fila] for fila in self.matriz],
                 self.generador(),
                 estado_d=self.estado_d.get(),
+                estados_a=tuple(e for e, activo in self.estados_a.items() if activo.get()),
+                estado_c=self.estado_c.get(),
             )
         except ValueError as error:
             messagebox.showerror("Revisá los parámetros", str(error), parent=self.root)
@@ -374,7 +419,7 @@ class Aplicacion:
         politica = self.politica.get()
         resultado = next(r for r in self.resultados if r.politica == politica)
         ventana, final = resultado.ventana, resultado.final
-        descripcion = POLITICAS[politica].format(estado_d=ESTADOS[resultado.estado_d])
+        descripcion = resultado.descripcion
         self.detalle.set(
             f"{descripcion}  Filas {ventana[0].semana} a {ventana[-1].semana}. Final {final.semana}."
         )

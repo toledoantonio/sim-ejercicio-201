@@ -13,12 +13,7 @@ MIXTO = "Congruencial lineal mixto"
 ESCALA_PROB = 10**10
 
 ESTADOS = ("Excelente", "Buena", "Regular", "Mala")
-POLITICAS = {
-    "A": "Reemplazar al alcanzar el número de observaciones en Regular o Mala.",
-    "B": "Reemplazar al completar el intervalo de uso.",
-    "C": "Reemplazar si ya alcanzó Regular o Mala y completó la edad mínima.",
-    "D": "Reemplazar al observar {estado_d}.",
-}
+POLITICAS = ("A", "B", "C", "D")
 
 
 class Estado(IntEnum):
@@ -62,6 +57,8 @@ class Parametros:
     semanas_c: int
     generador: Generador = Generador()
     estado_d: Estado = Estado.MALA
+    estados_a: frozenset[Estado] = frozenset((Estado.REGULAR, Estado.MALA))
+    estado_c: Estado = Estado.REGULAR
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +100,19 @@ class Resultado:
     generador: Generador
     semilla: int
     estado_d: Estado
+    descripcion: str
+
+
+def describir(politica: str, p: Parametros) -> str:
+    if politica == "A":
+        nombres = " o ".join(ESTADOS[e] for e in Estado if e in p.estados_a)
+        return f"Semanas observadas en {nombres} para reemplazar: {p.observaciones_a}."
+    if politica == "B":
+        return f"Intervalo de uso en semanas: {p.semanas_b}, sin importar el estado."
+    if politica == "C":
+        umbral = ESTADOS[p.estado_c] + (" o peor" if p.estado_c != Estado.MALA else "")
+        return f"Edad mínima en semanas: {p.semanas_c}. También debe haber alcanzado {umbral}."
+    return f"Reemplazar al observar exactamente {ESTADOS[p.estado_d]}."
 
 
 def corresponde_reemplazar(
@@ -136,10 +146,16 @@ def simular_politica(politica: str, p: Parametros, avance=None) -> Resultado:
     ventana = [anterior] if p.primera_fila == 0 else []
     fin_ventana = min(p.semanas, p.primera_fila + p.filas_visibles - 1)
 
+    # B y D conservan el contador informativo de Regular o Mala.
+    estados_contados = {
+        "A": p.estados_a,
+        "C": frozenset(e for e in Estado if e >= p.estado_c),
+    }.get(politica, (Estado.REGULAR, Estado.MALA))
+
     for semana in range(1, p.semanas + 1):
         observado = anterior.estado_siguiente
         edad = anterior.edad_cierre
-        observaciones = anterior.observaciones_cierre + int(observado >= Estado.REGULAR)
+        observaciones = anterior.observaciones_cierre + int(observado in estados_contados)
         reemplaza = corresponde_reemplazar(politica, observado, edad, observaciones, p)
         en_operacion = Estado.EXCELENTE if reemplaza else observado
         ingreso = p.ingresos[en_operacion]
@@ -170,7 +186,7 @@ def simular_politica(politica: str, p: Parametros, avance=None) -> Resultado:
         if avance and (semana % 2000 == 0 or semana == p.semanas):
             avance(politica, semana)
 
-    return Resultado(politica, tuple(ventana), anterior, p.generador, p.semilla, p.estado_d)
+    return Resultado(politica, tuple(ventana), anterior, p.generador, p.semilla, p.estado_d, describir(politica, p))
 
 
 def simular(p: Parametros, avance=None) -> tuple[Resultado, ...]:

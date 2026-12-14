@@ -138,14 +138,14 @@ class Aplicacion:
         matriz.grid(row=0, column=1, sticky="nsew")
         ttk.Label(matriz, text="Desde / hacia").grid(row=0, column=0, padx=5)
         for i, nombre in enumerate((*ESTADOS, "Ingreso ($)"), 1):
-            ttk.Label(matriz, text=nombre).grid(row=0, column=i, padx=5)
+            ttk.Label(matriz, text=nombre).grid(row=0, column=i, padx=(21, 5) if i > len(ESTADOS) else 5)
         self.ingresos = []
         self.matriz = []
         for i, (nombre, fila, ingreso) in enumerate(zip(ESTADOS, MATRIZ, INGRESOS), 1):
             ttk.Label(matriz, text=nombre).grid(row=i, column=0, sticky="w", padx=5)
             variables = [tk.StringVar(value=valor) for valor in (*fila, ingreso)]
             for col, variable in enumerate(variables, 1):
-                ttk.Entry(matriz, textvariable=variable, width=9).grid(row=i, column=col, padx=4, pady=3)
+                ttk.Entry(matriz, textvariable=variable, width=9).grid(row=i, column=col, padx=(20, 4) if col > len(ESTADOS) else 4, pady=3)
             self.matriz.append(variables[:-1])
             self.ingresos.append(variables[-1])
         ttk.Label(matriz, text="Cada fila de probabilidades debe sumar 1.").grid(

@@ -24,7 +24,7 @@ En Linux o macOS, usá `python3` en lugar de `py`. En distribuciones que empaque
 
 Cada política reinicia el generador con la misma semilla. Se usa un RND por semana, incluso en transiciones deterministas. El destino es el primer límite acumulado estrictamente mayor que el RND en la fila del estado operativo. Los importes se acumulan en centavos.
 
-En A se cuentan observaciones de Regular o Mala de la misma máquina. C exige tanto la edad mínima como haber observado Regular o Mala. B reemplaza al completar el intervalo de uso. D reemplaza al observar Mala. La corrida parte de una máquina ya disponible, con edad cero y sin imputar una compra inicial.
+En A se cuentan observaciones de Regular o Mala de la misma máquina. C exige tanto la edad mínima como haber observado Regular o Mala. B reemplaza al completar el intervalo de uso. D reemplaza al observar exactamente el estado elegido en el desplegable. Por defecto es Mala. Si elegís Regular, observar Mala no activa D. Volvé a simular para aplicar el cambio. La corrida parte de una máquina ya disponible, con edad cero y sin imputar una compra inicial.
 
 El motor usa dos filas de trabajo por política y conserva para el informe únicamente la ventana y el cierre. El cálculo corre en un hilo de trabajo y la ventana permanece disponible mientras se simula.
 

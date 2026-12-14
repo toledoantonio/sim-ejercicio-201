@@ -152,29 +152,48 @@ class Aplicacion:
             row=5, column=0, columnspan=6, sticky="w", padx=5
         )
 
-        panel = ttk.LabelFrame(cuerpo, text="Generación de números pseudoaleatorios", padding=5)
-        panel.pack(fill="x", pady=(5, 0))
+        panel = ttk.LabelFrame(superior, text="Generación de números pseudoaleatorios", padding=5)
+        metodo_fila = ttk.Frame(panel)
+        metodo_fila.grid(row=0, column=0, sticky="w")
+        ajustes = ttk.Frame(panel)
+        ajustes.grid(row=1, column=0, sticky="w", pady=4)
         self.opciones = [tk.StringVar(value=v) for v in (METODOS[0], FORMAS[0], "8192", "31", "1")]
         self.editores = []
         self.etiquetas = []
         self.forma_mult = FORMAS[0]
         for i, (nombre, variable, ancho) in enumerate(zip(
                 ("Método", "Forma de a", "k", "g", "c"), self.opciones, (29, 9, 10, 4, 10))):
-            self.etiquetas.append(ttk.Label(panel, text=nombre))
+            fila_panel = metodo_fila if i == 0 else ajustes
+            self.etiquetas.append(ttk.Label(fila_panel, text=nombre))
             self.etiquetas[-1].grid(row=0, column=2*i, padx=4)
             if i < 2:
-                widget = ttk.Combobox(panel, values=(METODOS, FORMAS)[i], state="readonly",
+                widget = ttk.Combobox(fila_panel, values=(METODOS, FORMAS)[i], state="readonly",
                                       textvariable=variable, width=ancho)
             else:
-                widget = ttk.Entry(panel, textvariable=variable, width=ancho)
+                widget = ttk.Entry(fila_panel, textvariable=variable, width=ancho)
             widget.grid(row=0, column=2*i+1, padx=(0, 8))
             self.editores.append(widget)
             variable.trace_add("write", self.actualizar_generador)
-        ttk.Label(panel, text="Semilla vacía = automática").grid(row=0, column=10)
+        ttk.Label(metodo_fila, text="Semilla vacía = automática").grid(row=0, column=2)
         self.info = tk.StringVar()
-        ttk.Label(panel, textvariable=self.info, foreground="#20445e").grid(
-            row=1, column=0, columnspan=11, sticky="w", padx=4, pady=(4, 0))
+        ttk.Label(panel, textvariable=self.info, foreground="#20445e", wraplength=520).grid(
+            row=2, column=0, sticky="w", padx=4, pady=(4, 0))
         self.actualizar_generador()
+
+        def ubicar_generador(evento):
+            # Reservar espacio para los tres métodos, incluso cuando Python oculta campos.
+            minimo = entradas.winfo_reqwidth() + matriz.winfo_reqwidth() + 24 + max(550, panel.winfo_reqwidth())
+            lateral = evento.width >= minimo
+            if panel.grid_info().get("column") == (2 if lateral else 0):
+                return
+            superior.columnconfigure(1, weight=0 if lateral else 1)
+            superior.columnconfigure(2, weight=1 if lateral else 0)
+            if lateral:
+                panel.grid(row=0, column=2, columnspan=1, sticky="nsew", padx=(12, 0), pady=0)
+            else:
+                panel.grid(row=1, column=0, columnspan=2, sticky="ew", padx=0, pady=(5, 0))
+
+        superior.bind("<Configure>", ubicar_generador)
 
         acciones = ttk.Frame(cuerpo)
         acciones.pack(fill="x", pady=8)

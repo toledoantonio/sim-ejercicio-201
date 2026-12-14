@@ -212,6 +212,9 @@ class Aplicacion:
         plegar.pack(side="right")
         self.boton = ttk.Button(acciones, text="Simular", command=self.iniciar)
         self.boton.pack(side="left")
+        self.restaurar = ttk.Button(acciones, text="Restaurar valores del enunciado",
+                                    command=self.restaurar_valores)
+        self.restaurar.pack(side="left", padx=(5, 0))
         self.cancelado = Event()
         self.cancelar = ttk.Button(acciones, text="Cancelar", command=self.cancelado.set, state="disabled")
         self.cancelar.pack(side="left", padx=5)
@@ -221,7 +224,9 @@ class Aplicacion:
             value=f"Hasta {MAX_SEMANAS:,} semanas y {MAX_FILAS_VISIBLES:,} filas visibles por política."
             .replace(",", ".")
         )
-        ttk.Label(acciones, textvariable=self.estado_corrida).pack(side="left", padx=12)
+        mensaje = ttk.Label(acciones, textvariable=self.estado_corrida)
+        mensaje.pack(side="left", fill="x", expand=True, padx=8)
+        mensaje.bind("<Configure>", lambda e: mensaje.configure(wraplength=max(100, e.width - 4)))
 
         resumen = ttk.LabelFrame(cuerpo, text="Comparación de políticas", padding=6)
         resumen.pack(fill="x", pady=(0, 8))
@@ -256,6 +261,27 @@ class Aplicacion:
         ttk.Label(visor, text="Celeste identifica la fila final. Desplazá la tabla para ver los acumuladores.").pack(
             anchor="w", pady=(5, 0)
         )
+
+        # Guardar los valores de arranque para no duplicar los parámetros por defecto.
+        variables = (
+            *self.campos.values(), self.estado, *self.ingresos,
+            *(v for fila in self.matriz for v in fila), *self.opciones,
+            *self.estados_a.values(), self.estado_c, self.estado_d,
+            self.politica, self.detalle, self.estado_corrida, self.ganadoras,
+        )
+        self.valores_iniciales = [(v, v.get()) for v in variables]
+
+    def restaurar_valores(self):
+        self.resultados = ()
+        self.forma_mult = FORMAS[0]
+        for variable, valor in self.valores_iniciales:
+            variable.set(valor)
+        self.editores[1].configure(values=FORMAS, state="readonly")
+        self.barra["value"] = 0
+        self.cancelado.clear()
+        for tabla in (self.resumen, self.vector):
+            tabla.delete(*tabla.get_children())
+            tabla.xview_moveto(0)
 
     def crear_politicas(self, cuerpo):
         tabla = ttk.LabelFrame(cuerpo, text="Políticas de reemplazo", padding=(8, 3))
@@ -344,6 +370,7 @@ class Aplicacion:
                 parent=self.root):
             return
         self.boton.state(["disabled"])
+        self.restaurar.state(["disabled"])
         self.estado_corrida.set("Simulando las cuatro políticas…")
         self.cancelado.clear()
         self.cancelar.state(["!disabled"])
@@ -372,6 +399,7 @@ class Aplicacion:
             self.root.after(40, self.comprobar, futuro, semilla)
             return
         self.boton.state(["!disabled"])
+        self.restaurar.state(["!disabled"])
         self.cancelar.state(["disabled"])
         try:
             resultados = futuro.result()

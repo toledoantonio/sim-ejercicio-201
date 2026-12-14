@@ -11,7 +11,7 @@ class TestGenerador(unittest.TestCase):
         self.assertEqual((gen.a, gen.m, gen.periodo), (65541, 2147483648, 536870912))
         p = replace(parametros(), generador=gen, semilla=12345)
         for resultado in simular(p):
-            self.assertEqual(resultado.ventana[0].entero_rnd, 12345 * 65541 % gen.m)
+            self.assertEqual(resultado.ventana[0].rnd, (12345 * 65541 % gen.m) / gen.m)
 
     def test_periodo_y_reproduccion(self):
         for forma in FORMAS:
@@ -22,7 +22,7 @@ class TestGenerador(unittest.TestCase):
             resultados = simular(p)
             self.assertEqual(resultados, simular(replace(p, semilla=elegir_semilla(str(seed), gen))))
             for resultado in resultados:
-                xs = [f.entero_rnd for f in resultado.ventana]
+                xs = [f.rnd for f in resultado.ventana]
                 self.assertEqual(len(set(xs)), 16)
                 self.assertEqual(xs[0], xs[-1])
 
@@ -35,4 +35,30 @@ class TestGenerador(unittest.TestCase):
             with self.assertRaises(ValueError):
                 elegir_semilla(x, gen)
         self.assertEqual(elegir_semilla("2", Generador()), 2)
-        self.assertTrue(0 < parametros(semilla="").semilla < Generador().m)
+        self.assertTrue(0 <= parametros(semilla="").semilla < 2**31)
+
+    def test_mixto(self):
+        gen = configurar(METODOS[2], "", "1", "3", "3")
+        self.assertEqual((gen.a, gen.c, gen.m, gen.periodo), (5, 3, 8, 8))
+        self.assertEqual(elegir_semilla("0", gen), 0)
+        secuencia = gen.secuencia(0)
+        self.assertEqual([next(secuencia)*8 for _ in range(9)], [3,2,5,4,7,6,1,0,3])
+        for c in ("", "-1", "0", "2", "9"):
+            with self.assertRaises(ValueError):
+                configurar(METODOS[2], "", "1", "3", c)
+
+    def test_semilla_comun(self):
+        for nombre in METODOS:
+            gen = configurar(nombre, FORMAS[0], "8192", "31", "7")
+            p = replace(parametros(), generador=gen, semilla=elegir_semilla("",gen), semanas=80)
+            resultados = simular(p)
+            self.assertEqual(resultados, simular(p))
+            for r in resultados:
+                self.assertEqual([f.rnd for f in r.ventana], [f.rnd for f in resultados[0].ventana])
+                self.assertTrue(all(0 <= f.rnd < 1 for f in r.ventana))
+
+    def test_python(self):
+        import random
+        rng = random.Random(201)
+        filas = simular(parametros(semanas="50"))[0].ventana
+        self.assertEqual([f.rnd for f in filas], [rng.random() for _ in filas])

@@ -5,6 +5,7 @@ from threading import Event
 from time import perf_counter
 from tkinter.font import Font
 from decimal import Decimal
+from fractions import Fraction
 from tkinter import messagebox, ttk
 
 from .entradas import METODOS, FORMAS, configurar, CAMPOS, INGRESOS, MATRIZ, leer_parametros
@@ -18,7 +19,8 @@ GRUPOS = (
     ("Estado final", (("Edad final", 85), ("Contador de observaciones final", 235))),
     ("Resultado semanal", (("Ingreso", 115), ("Costo de reemplazo", 140), ("Neto", 115))),
     ("Acumuladores y contador", (("Ingresos", 145), ("Costos", 145), ("Reemplazos", 105), ("Neto", 145))),
-    ("Estadísticas", (("Neto promedio semanal", 165),)),
+    ("Estadísticas", (("Neto promedio semanal", 165), ("Ingreso promedio semanal", 205),
+                     ("Costo promedio semanal", 195), ("% semanas con reemplazo", 205))),
 )
 COLUMNAS = tuple(col for _, grupo in GRUPOS for col in grupo)
 
@@ -60,6 +62,17 @@ def dinero(centavos):
     return "$ " + f"{valor:,.2f}".translate(str.maketrans(",.", ".,"))
 
 
+def estadisticas(fila: Fila):
+    """Promedios desde la semana 1 hasta la fila actual, incluso si la ventana empieza después."""
+    if not fila.semana:
+        return ("—", "—", "—")
+    return (
+        dinero(Fraction(fila.ingresos_acumulados, fila.semana)),
+        dinero(Fraction(fila.costos_acumulados, fila.semana)),
+        f"{fila.reemplazos / fila.semana:.2%}".replace(".", ","),
+    )
+
+
 def valores_fila(fila: Fila, politica: str):
     mostrar_contador = politica in ("A", "C")
     estado = lambda valor: ESTADOS[valor] if valor is not None else "—"
@@ -72,6 +85,7 @@ def valores_fila(fila: Fila, politica: str):
         dinero(fila.ingreso), dinero(fila.costo), dinero(fila.neto), dinero(fila.ingresos_acumulados),
         dinero(fila.costos_acumulados), fila.reemplazos, dinero(fila.neto_acumulado),
         dinero(fila.promedio) if fila.semana else "—",
+        *estadisticas(fila),
     )
 
 
@@ -233,11 +247,15 @@ class Aplicacion:
         self.resumen = crear_tabla(resumen, (
             ("Política", 69), ("Reemplazos", 90), ("Ingresos", 128), ("Costos", 128),
             ("Neto acumulado", 138), ("Neto por semana", 138),
+            ("Ingreso/semana", 130), ("Costo/semana", 120), ("% sem. con reemplazo", 174),
         ), 4)
+        desplazamiento = ttk.Scrollbar(resumen, orient="horizontal", command=self.resumen.xview)
+        desplazamiento.grid(row=1, column=0, sticky="ew")
+        self.resumen.configure(xscrollcommand=desplazamiento.set)
         self.resumen.tag_configure("mejor", background="#d7eee2")
         self.resumen.bind("<<TreeviewSelect>>", self.elegir_politica)
         self.ganadoras = tk.StringVar()
-        ttk.Label(resumen, textvariable=self.ganadoras).grid(row=1, column=0, sticky="w", pady=(5, 0))
+        ttk.Label(resumen, textvariable=self.ganadoras).grid(row=2, column=0, sticky="w", pady=(5, 0))
 
         visor = ttk.LabelFrame(cuerpo, text="Vector de estado", padding=6)
         visor.pack(fill="both", expand=True)
@@ -424,6 +442,7 @@ class Aplicacion:
             self.resumen.insert("", "end", iid=resultado.politica, values=(
                 resultado.politica, fila.reemplazos, dinero(fila.ingresos_acumulados),
                 dinero(fila.costos_acumulados), dinero(fila.neto_acumulado), dinero(fila.promedio),
+                *estadisticas(fila),
             ), tags=("mejor",) if resultado.politica in mejores else ())
         texto = "Mayor promedio" if len(mejores) == 1 else "Empate en el mayor promedio"
         gen = resultados[0].generador

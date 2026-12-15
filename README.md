@@ -48,7 +48,7 @@ La validación está en `sim201/entradas.py`, el motor en `sim201/modelo.py` y l
 
 ## Vector y ejecución
 
-La cabecera superior agrupa las 19 columnas. Las observaciones cuentan los estados marcados en A y el umbral o peor en C. En B y D cuentan Regular o Mala solo como información. El contador inicial incluye la observación de esa semana. Al reemplazar, la nueva máquina opera en Excelente y cierra con edad 1 y cero observaciones. El par RND condición siguiente y Condición siguiente registra la transición semanal. El promedio es el neto acumulado dividido por las semanas transcurridas.
+La cabecera superior agrupa las 22 columnas. Las observaciones cuentan los estados marcados en A y el umbral o peor en C. En B y D se muestra un guion. El contador inicial incluye la observación de esa semana. Al reemplazar, la nueva máquina opera en Excelente y cierra con edad 1 y cero observaciones. El par RND condición siguiente y Condición siguiente registra la transición semanal. El promedio es el neto acumulado dividido por las semanas transcurridas.
 
 El progreso suma las semanas de las cuatro políticas. Cancelar descarta la corrida parcial y mantiene los resultados completos anteriores. La ventana muestra como máximo 1.000 filas por política más la fila final si queda fuera del intervalo. Para verificar el límite, probar 1.000.000 semanas desde 999001 con 1000 filas. La última debe aparecer una sola vez.
 
@@ -63,3 +63,5 @@ Dejá la semilla vacía para sortear una sola semilla por ejecución. Para repet
 Los congruenciales usan m = 2^g con 3 ≤ g ≤ 31, k entero no negativo y a < m. El siguiente entero es (a × X + c) mod m con c = 0 en el multiplicativo. Se divide por m para excluir 1. Si las semanas superan el período se pide confirmación.
 
 La planilla anterior usa Park-Miller. Compará el orden de las columnas, las reglas y las fórmulas. La secuencia, los resultados y las semanas de reemplazo pueden diferir. En el PDF anterior cambiaron las referencias de líneas. Buscá configurar y elegir_semilla en entradas.py, Generador.secuencia y simular_politica en modelo.py y actualizar_generador en __main__.py.
+
+El resumen y el vector muestran también el ingreso y costo promedio semanal y el porcentaje de semanas con reemplazo. Se dividen los acumulados por todas las semanas transcurridas, incluso si la ventana empieza más tarde. La semana cero muestra guiones. La ganadora se determina por el neto promedio semanal.

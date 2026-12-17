@@ -9,7 +9,6 @@
 | Carrera | Ingeniería en Sistemas de Información |
 | Asignatura | Simulación · 4.º año |
 | Instancia | Examen final |
-| Autor | Antonio Toledo |
 
 ## Objetivo
 

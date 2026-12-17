@@ -1,6 +1,6 @@
 # Simulación de Monte Carlo · Reemplazo de una máquina
 
-**Ejercicio 201 · Trabajo práctico programable del examen final de Simulación**
+**Ejercicio 201**
 
 | Datos académicos | |
 | --- | --- |
@@ -8,7 +8,7 @@
 | Facultad | Facultad Regional Córdoba (FRC) |
 | Carrera | Ingeniería en Sistemas de Información |
 | Asignatura | Simulación · 4.º año |
-| Instancia | Examen final · Trabajo práctico programable aprobado |
+| Instancia | Examen final |
 | Autor | Antonio Toledo |
 
 ## Objetivo

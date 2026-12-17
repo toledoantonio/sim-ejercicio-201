@@ -146,12 +146,12 @@ def simular_politica(politica: str, p: Parametros, avance=None) -> Resultado:
     ventana = [anterior] if p.primera_fila == 0 else []
     fin_ventana = min(p.semanas, p.primera_fila + p.filas_visibles - 1)
 
-    # B y D conservan el contador informativo de Regular o Mala.
+    # B y D conservan el contador informativo de reg o mala.
     estados_contados = {
         "A": p.estados_a,
         "C": frozenset(e for e in Estado if e >= p.estado_c),
     }.get(politica, (Estado.REGULAR, Estado.MALA))
-
+#realizan los cálculos previos a construir la nueva fila
     for semana in range(1, p.semanas + 1):
         observado = anterior.estado_siguiente
         edad = anterior.edad_cierre
@@ -163,6 +163,7 @@ def simular_politica(politica: str, p: Parametros, avance=None) -> Resultado:
 
         rnd = next(secuencia)
         estado_siguiente = sortear_estado(rnd, limites[en_operacion])
+        #construimos el vector de estado de la iteración actual
         actual = Fila(
             semana=semana,
             observado=observado,
